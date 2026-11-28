@@ -3,6 +3,7 @@ Debate orchestrator for the multi-agent flow.
 """
 
 from datetime import datetime
+from time import perf_counter
 from typing import Any, AsyncGenerator, Dict, List, Optional
 
 from config import DEFAULT_MODEL, DEFAULT_PROVIDER, RUN_CONFIG_PRESETS
@@ -146,6 +147,8 @@ class DebateOrchestrator(BaseOrchestrator):
 
         self.debate_state = self.STATE_IN_PROGRESS
         self.memory_store.start_debate()
+        started = perf_counter()
+        first_argument = True
         yield self._record_event(
             "opening",
             content=f"辩题：{self.topic}",
@@ -167,10 +170,14 @@ class DebateOrchestrator(BaseOrchestrator):
             for side in turn_order:
                 agent = self.pro_agent if side == "pro" else self.con_agent
                 label = "正方" if side == "pro" else "反方"
+                opponent_argument = next(
+                    (turn["content"] for turn in reversed(debate_context["history"]) if turn["side"] != side),
+                    "",
+                )
                 context = {
                     "round": round_num,
                     "is_opening": round_num == 1 and side == turn_order[0],
-                    "opponent_last_argument": debate_context["history"][-1]["content"] if debate_context["history"] else "",
+                    "opponent_last_argument": opponent_argument,
                     "history": debate_context["history"],
                 }
                 full_argument = ""
@@ -179,6 +186,9 @@ class DebateOrchestrator(BaseOrchestrator):
                     if event.get("type") == "thinking":
                         thinking = event.get("content")
                     event_type = event.get("type", "")
+                    if first_argument and event_type == "argument" and event.get("content"):
+                        logger.info("Debate first argument elapsed_ms=%.1f", (perf_counter() - started) * 1000)
+                        first_argument = False
                     payload = {key: value for key, value in event.items() if key != "type"}
                     yield self._record_event(event_type, transient=event_type == "argument", **payload)
                     if event.get("type") == "argument_complete":

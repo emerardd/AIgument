@@ -73,3 +73,31 @@ def test_mock_speech_request_returns_prose_even_with_embedded_analysis():
     prompt = f"【你的分析】\n{_json.dumps(analysis, ensure_ascii=False)}\n请直接输出你的发言内容，不要包含任何格式标记。"
     text = asyncio.run(MockProvider().get_completion([{"role": "user", "content": prompt}]))
     assert not text.lstrip().startswith("{")
+
+
+def test_debate_metrics_keep_provider_usage_and_stream_timing(monkeypatch):
+    from services import ai_client
+
+    logs = []
+    monkeypatch.setattr(ai_client.logger, "info", lambda message, *args: logs.append(message % args))
+    client = AIClient(provider="mock", model="mock")
+
+    async def completion(messages, *, on_usage, **kwargs):
+        on_usage(10, 3)
+        return "strategy"
+
+    async def stream(messages, *, on_usage, **kwargs):
+        yield "speech"
+        on_usage(20, 6)
+
+    monkeypatch.setattr(client._provider, "get_completion", completion)
+    monkeypatch.setattr(client._provider, "chat_stream", stream)
+
+    async def run():
+        assert await client.get_completion([], phase="debate.pro.analysis") == "strategy"
+        assert [chunk async for chunk in client.chat_stream([], phase="debate.pro.speech")] == ["speech"]
+
+    asyncio.run(run())
+    assert any("phase=debate.pro.analysis" in line and "input_tokens=10 output_tokens=3" in line for line in logs)
+    assert any("phase=debate.pro.speech" in line and "input_tokens=20 output_tokens=6" in line for line in logs)
+    assert any("first_text_ms=" in line and "completed=True" in line for line in logs)

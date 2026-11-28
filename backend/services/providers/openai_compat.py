@@ -67,6 +67,9 @@ class OpenAICompatProvider(BaseProvider):
         )
         if not response.choices:
             raise ValueError("API returned empty choices")
+        usage = getattr(response, "usage", None)
+        if usage is not None:
+            self._report_usage(kwargs, usage.prompt_tokens, usage.completion_tokens)
         return response.choices[0].message.content or ""
 
     async def chat_stream(self, messages, temperature=0.7, max_tokens=2000, **kwargs) -> AsyncGenerator[str, None]:
@@ -74,5 +77,8 @@ class OpenAICompatProvider(BaseProvider):
             **self._build_payload(messages, temperature, max_tokens, stream=True)
         )
         async for chunk in stream:
+            usage = getattr(chunk, "usage", None)
+            if usage is not None:
+                self._report_usage(kwargs, usage.prompt_tokens, usage.completion_tokens)
             if chunk.choices and chunk.choices[0].delta.content:
                 yield chunk.choices[0].delta.content

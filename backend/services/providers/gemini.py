@@ -66,16 +66,23 @@ class GeminiProvider(BaseProvider):
         )
         if not response.text:
             raise ValueError("Gemini API returned empty response")
+        usage = response.usage_metadata
+        if usage is not None:
+            self._report_usage(kwargs, usage.prompt_token_count, usage.candidates_token_count)
         return response.text
 
     async def chat_stream(self, messages, temperature=0.7, max_tokens=2000, **kwargs) -> AsyncGenerator[str, None]:
         system_instruction, contents = self._convert_messages(messages)
         config = self._build_config(temperature, max_tokens, system_instruction)
 
+        usage = None
         async for chunk in await self.client.aio.models.generate_content_stream(
             model=self.model,
             contents=contents,
             config=config,
         ):
+            usage = chunk.usage_metadata or usage
             if chunk.text:
                 yield chunk.text
+        if usage is not None:
+            self._report_usage(kwargs, usage.prompt_token_count, usage.candidates_token_count)

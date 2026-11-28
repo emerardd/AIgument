@@ -212,7 +212,9 @@ class DebaterAgent(BaseAgent):
         ]
         
         try:
-            response = await self.ai_client.get_completion(messages, temperature=self.temperature)
+            response = await self.ai_client.get_completion(
+                messages, temperature=self.temperature, phase=f"debate.{self.position}.analysis",
+            )
             analysis = self._parse_json_response(response, {
                 "opponent_weaknesses": [],
                 "selected_strategy": "direct_refute",
@@ -362,7 +364,9 @@ class DebaterAgent(BaseAgent):
         
         full_response = ""
         try:
-            async for chunk in self.ai_client.chat_stream(messages, temperature=self.temperature):
+            async for chunk in self.ai_client.chat_stream(
+                messages, temperature=self.temperature, phase=f"debate.{self.position}.speech",
+            ):
                 full_response += chunk
                 yield {
                     "type": "argument",

@@ -3,6 +3,8 @@ Unified async AI client with lightweight retries.
 """
 
 import asyncio
+from functools import partial
+from time import perf_counter
 from typing import AsyncGenerator, Optional
 
 from config import DEFAULT_MODEL, DEFAULT_PROVIDER
@@ -90,19 +92,30 @@ class AIClient:
             seed=seed,
         )
 
+    def _log_usage(self, phase: str, input_tokens: int | None, output_tokens: int | None) -> None:
+        logger.info(
+            "AI usage phase=%s provider=%s model=%s input_tokens=%s output_tokens=%s",
+            phase, self.provider, self.model, input_tokens, output_tokens,
+        )
+
     async def get_completion(
         self,
         messages: list[dict],
         temperature: float = 0.7,
         max_tokens: int = 2000,
+        *,
+        phase: str | None = None,
         **kwargs,
     ) -> str:
         """Get a full completion with small bounded retries."""
         last_error: Exception | None = None
+        started = perf_counter()
+        if phase:
+            kwargs["on_usage"] = partial(self._log_usage, phase)
 
         for attempt in range(1, self.retry_attempts + 1):
             try:
-                return await self._provider.get_completion(
+                response = await self._provider.get_completion(
                     messages, temperature=temperature, max_tokens=max_tokens, **kwargs
                 )
             except Exception as exc:
@@ -118,6 +131,13 @@ class AIClient:
                     exc,
                 )
                 await asyncio.sleep(self.retry_delay * attempt)
+            else:
+                if phase:
+                    logger.info(
+                        "AI completion phase=%s provider=%s model=%s elapsed_ms=%.1f attempts=%s",
+                        phase, self.provider, self.model, (perf_counter() - started) * 1000, attempt,
+                    )
+                return response
 
         logger.error("AI completion failed for %s/%s: %s", self.provider, self.model, last_error)
         raise AIClientException(
@@ -131,14 +151,24 @@ class AIClient:
         messages: list[dict],
         temperature: float = 0.7,
         max_tokens: int = 2000,
+        *,
+        phase: str | None = None,
         **kwargs,
     ) -> AsyncGenerator[str, None]:
         """Stream a completion and normalize provider errors."""
+        started = perf_counter()
+        first_text_ms = None
+        completed = False
+        if phase:
+            kwargs["on_usage"] = partial(self._log_usage, phase)
         try:
             async for chunk in self._provider.chat_stream(
                 messages, temperature=temperature, max_tokens=max_tokens, **kwargs
             ):
+                if first_text_ms is None and chunk:
+                    first_text_ms = (perf_counter() - started) * 1000
                 yield chunk
+            completed = True
         except Exception as exc:
             logger.error("AI stream failed for %s/%s: %s", self.provider, self.model, exc)
             raise AIClientException(
@@ -146,3 +176,10 @@ class AIClient:
                 provider=self.provider,
                 model=self.model,
             ) from exc
+        finally:
+            if phase:
+                logger.info(
+                    "AI stream phase=%s provider=%s model=%s elapsed_ms=%.1f first_text_ms=%s completed=%s",
+                    phase, self.provider, self.model, (perf_counter() - started) * 1000,
+                    f"{first_text_ms:.1f}" if first_text_ms is not None else "unavailable", completed,
+                )

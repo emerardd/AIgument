@@ -43,6 +43,7 @@ class ClaudeProvider(BaseProvider):
         )
         if not response.content:
             raise ValueError("Claude API returned empty content")
+        self._report_usage(kwargs, response.usage.input_tokens, response.usage.output_tokens)
         return response.content[0].text
 
     async def chat_stream(self, messages, temperature=0.7, max_tokens=2000, **kwargs) -> AsyncGenerator[str, None]:
@@ -56,3 +57,6 @@ class ClaudeProvider(BaseProvider):
         ) as stream:
             async for text in stream.text_stream:
                 yield text
+            if kwargs.get("on_usage") is not None:
+                usage = (await stream.get_final_message()).usage
+                self._report_usage(kwargs, usage.input_tokens, usage.output_tokens)
