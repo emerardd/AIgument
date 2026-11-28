@@ -58,7 +58,7 @@ async def stream_socratic_qa(
     """
     苏格拉底式问答流式接口
 
-    传入 session_id 和 history 可继续已有会话。
+    传入 session_id 可继续已有会话。未指定会话时可提供初始 history。
     事件：session / thinking / content / complete / error
     """
     request = validate_request(
@@ -66,4 +66,9 @@ async def stream_socratic_qa(
         question=question, mode=mode, history=history,
         provider=provider, model=model, session_id=session_id,
     )
+    return stream_run(SocraticRunService(SessionRunRepository(db)), request)
+
+
+@router.post("/qa/socratic-stream")
+async def post_socratic_qa(request: SocraticQARequest, db: DBSession = Depends(get_db)):
     return stream_run(SocraticRunService(SessionRunRepository(db)), request)
