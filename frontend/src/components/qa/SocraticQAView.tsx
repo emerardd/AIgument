@@ -91,7 +91,6 @@ export function SocraticQAView() {
                 onError,
                 defaultProvider,
                 defaultModel,
-                history,
                 sessionId ?? undefined,
                 signal,
             ),
@@ -114,7 +113,7 @@ export function SocraticQAView() {
                             { role: 'assistant', content: fullResponse },
                         ])
                     } else {
-                        // Nothing was saved to the thread: give the question back so it can be retried.
+                        // Put an unanswered question back in the input for retry.
                         setQuestion(asked)
                         if (outcome === 'failed' || outcome === 'truncated') setError(message || 'Unknown error')
                     }

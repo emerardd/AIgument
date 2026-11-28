@@ -5,7 +5,7 @@ from typing import Iterable
 from sqlalchemy.orm import Session as DBSession
 
 from models.session import Message, Session
-from utils.session_state import mark_session_status, merge_session_settings
+from utils.session_state import mark_session_status
 
 
 class SessionNotFoundError(LookupError):
@@ -14,6 +14,10 @@ class SessionNotFoundError(LookupError):
 
 class SessionTypeMismatchError(ValueError):
     """The session to resume belongs to another mode."""
+
+
+class SessionAlreadyRunningError(RuntimeError):
+    """The session already has an active run."""
 
 
 INTERRUPTED_ERROR = "应用在运行结束前关闭，本次会话已中断"
@@ -54,10 +58,27 @@ class SessionRunRepository:
             raise SessionNotFoundError(f"Session {session_id} not found")
         if session.session_type != session_type:
             raise SessionTypeMismatchError("Session type mismatch")
-        merge_session_settings(session, settings)
-        mark_session_status(session, "running")
+        updated = self.db.query(Session).filter(
+            Session.id == session_id, Session.status != "running",
+        ).update({
+            Session.settings: {**(session.settings or {}), **settings},
+            Session.status: "running",
+            Session.error: None,
+        })
+        if not updated:
+            raise SessionAlreadyRunningError("此会话正在生成回答，请等待完成后再追问。")
         self.db.commit()
         return session
+
+    def recent_conversation(self, session: Session, limit: int) -> list[dict[str, str]]:
+        newest_first = (
+            self.db.query(Message.role, Message.content)
+            .filter(Message.session_id == session.id, Message.role.in_(("user", "assistant")))
+            .order_by(Message.id.desc())
+            .limit(limit)
+            .all()
+        )
+        return [{"role": role, "content": content or ""} for role, content in reversed(newest_first)]
 
     def get(self, session_id: int) -> Session | None:
         return self.db.get(Session, session_id)

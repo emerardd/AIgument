@@ -70,3 +70,22 @@ test('HTTP failures reach the API error handler', async () => {
   globalThis.fetch = async () => new Response('unavailable', { status: 503 })
   await assert.rejects(streamSSE({ url: '/stream', onEvent: () => assert.fail('unexpected event') }), /status: 503/)
 })
+
+test('JSON POST uses the same SSE parser and abort signal', async () => {
+  const controller = new AbortController()
+  const payload = { question: '能举个例子吗', session_id: 7 }
+  globalThis.fetch = async (url, options) => {
+    assert.equal(url, '/api/qa/socratic-stream')
+    assert.equal(options.method, 'POST')
+    assert.equal(options.headers['Content-Type'], 'application/json')
+    assert.deepEqual(JSON.parse(options.body), payload)
+    assert.equal(options.signal, controller.signal)
+    return new Response('data: {"type":"complete","content":"举例"}\n\n')
+  }
+  const events = []
+  await streamSSE({
+    url: '/api/qa/socratic-stream', jsonBody: payload, signal: controller.signal,
+    onEvent: event => events.push(event),
+  })
+  assert.deepEqual(events, [{ type: 'complete', content: '举例' }])
+})

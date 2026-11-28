@@ -32,16 +32,20 @@ function buildStreamParams(settings: DebateSettings): URLSearchParams {
     return params
 }
 
-async function streamWithParams<TEvent>(
+async function streamRequest<TEvent>(
     path: string,
-    params: URLSearchParams,
+    payload: URLSearchParams | object,
     onEvent: (event: TEvent) => void,
     onError: (error: Error) => void,
     signal?: AbortSignal
 ): Promise<void> {
+    const url = buildApiUrl(path)
+    const request = payload instanceof URLSearchParams
+        ? { url: `${url}?${payload.toString()}` }
+        : { url, jsonBody: payload }
     try {
         await streamSSE<TEvent>({
-            url: `${buildApiUrl(path)}?${params.toString()}`,
+            ...request,
             onEvent,
             signal,
         })
@@ -136,7 +140,7 @@ export const debateAPI = {
         onError: (error: Error) => void,
         signal?: AbortSignal
     ) => {
-        await streamWithParams<AgentStreamEvent>(
+        await streamRequest<AgentStreamEvent>(
             '/api/debate/agent-stream',
             buildStreamParams(settings),
             onEvent,
@@ -155,7 +159,7 @@ export const dialecticAPI = {
         onError: (error: Error) => void,
         signal?: AbortSignal
     ) => {
-        await streamWithParams<DialecticStreamEvent>(
+        await streamRequest<DialecticStreamEvent>(
             '/api/dialectic/stream',
             buildStreamParams(settings),
             onEvent,
@@ -190,7 +194,7 @@ export const chatAPI = {
         if (provider) params.set('provider', provider)
         if (model) params.set('model', model)
 
-        await streamWithParams<DualChatStreamEvent>('/api/chat/dual-stream', params, onEvent, onError, signal)
+        await streamRequest<DualChatStreamEvent>('/api/chat/dual-stream', params, onEvent, onError, signal)
     },
 }
 
@@ -206,19 +210,12 @@ export const qaAPI = {
         onError: (error: Error) => void,
         provider?: string,
         model?: string,
-        history?: ChatHistoryItem[],
         sessionId?: number,
         signal?: AbortSignal
     ) => {
-        const params = new URLSearchParams({ question, mode })
-        if (provider) params.set('provider', provider)
-        if (model) params.set('model', model)
-        if (history && history.length > 0) params.set('history', JSON.stringify(history))
-        if (sessionId) params.set('session_id', String(sessionId))
-
-        await streamWithParams<SocraticQAStreamEvent>(
+        await streamRequest<SocraticQAStreamEvent>(
             '/api/qa/socratic-stream',
-            params,
+            { question, mode, provider: provider || undefined, model: model || undefined, session_id: sessionId },
             onEvent,
             onError,
             signal

@@ -10,6 +10,7 @@ from repositories.session_run import SessionRunRepository
 from schemas.session_runs import DialecticRequest, DualChatRequest, SocraticQARequest
 from services.dialectic_run import DialecticRunService
 from services.dual_chat_run import DualChatRunService
+from services.ai_client import AIClient
 from services.socratic_run import SocraticRunService
 
 
@@ -152,6 +153,50 @@ def test_socratic_session_can_be_resumed(client, db_session):
     assert second[-1]["type"] == "complete"
     assert db_session.query(Session).count() == 1
     assert db_session.query(Message).count() == 4
+
+
+@pytest.mark.parametrize("mode", ["socratic", "structured", "hybrid"])
+def test_socratic_post_resumes_from_recent_database_messages(client, db_session, monkeypatch, mode):
+    captured = []
+
+    async def stream(self, messages, **kwargs):
+        captured.extend(messages)
+        yield "新回答"
+
+    monkeypatch.setattr(AIClient, "chat_stream", stream)
+    repository = SessionRunRepository(db_session)
+    session = repository.start("qa_socratic", "旧会话", {})
+    for index in range(3):
+        repository.add_message(session, "user", f"已存问题{index}")
+        repository.add_message(session, "assistant", f"已存回答{index}")
+    repository.complete(session)
+
+    path, params, *_ = MODES["qa_socratic"]
+    question = "请继续解释" + "上下文" * 1000
+    response = client.post(path, json={
+        **params, "mode": mode, "question": question, "session_id": session.id,
+        "history": [{"role": "user", "content": "客户端提供的历史"}],
+    })
+    assert response.status_code == 200
+    events = events_from_response(response)
+    assert events[0]["session_id"] == session.id
+    assert events[-1]["type"] == "complete"
+    context = "\n".join(message["content"] for message in captured)
+    assert "已存问题0" not in context
+    assert "客户端提供的历史" not in context
+    assert context.index("已存问题1") < context.index("已存回答2") < context.index(question)
+    assert db_session.query(Message).count() == 8
+
+
+def test_socratic_post_rejects_an_already_running_session(client, db_session):
+    session = SessionRunRepository(db_session).start("qa_socratic", "正在回答的问题", {})
+    path, params, *_ = MODES["qa_socratic"]
+    events = events_from_response(client.post(path, json={**params, "session_id": session.id}))
+
+    assert [event["type"] for event in events] == ["error"]
+    assert "正在生成回答" in events[0]["error"]
+    assert db_session.query(Message).count() == 0
+    assert db_session.get(Session, session.id).status == "running"
 
 
 @pytest.mark.parametrize("existing_type", [None, "dialectic"])

@@ -2,6 +2,7 @@ interface StreamSSEOptions<TEvent> {
     url: string
     onEvent: (event: TEvent) => void
     signal?: AbortSignal
+    jsonBody?: object
 }
 
 /** Incremental SSE framing; a blank line dispatches one JSON event. */
@@ -39,10 +40,13 @@ class SSEDecoder<TEvent> {
     }
 }
 
-export async function streamSSE<TEvent>({ url, onEvent, signal }: StreamSSEOptions<TEvent>): Promise<void> {
+export async function streamSSE<TEvent>({ url, onEvent, signal, jsonBody }: StreamSSEOptions<TEvent>): Promise<void> {
     const response = await fetch(url, {
-        method: 'GET',
-        headers: { Accept: 'text/event-stream' },
+        method: jsonBody === undefined ? 'GET' : 'POST',
+        headers: jsonBody === undefined
+            ? { Accept: 'text/event-stream' }
+            : { Accept: 'text/event-stream', 'Content-Type': 'application/json' },
+        body: jsonBody === undefined ? undefined : JSON.stringify(jsonBody),
         signal,
     })
     if (!response.ok) {

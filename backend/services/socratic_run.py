@@ -5,7 +5,7 @@ from dataclasses import dataclass
 from repositories.session_run import SessionRunRepository
 from schemas.session_runs import SocraticQARequest
 from services.session_run import SessionRunService
-from services.socratic_qa import SocraticQAService, create_socratic_qa
+from services.socratic_qa import CONTEXT_MESSAGES, SocraticQAService, create_socratic_qa
 
 
 @dataclass
@@ -20,7 +20,6 @@ class SocraticRunService(SessionRunService[SocraticQARequest, SessionRunReposito
 
     async def prepare(self, request: SocraticQARequest) -> SocraticRun:
         qa = create_socratic_qa(self.client(request.provider, request.model), mode=request.mode)
-        qa.restore_history([item.model_dump() for item in request.history])
         return SocraticRun(qa, request)
 
     def open_session(self, request: SocraticQARequest, run: SocraticRun):
@@ -30,6 +29,11 @@ class SocraticRunService(SessionRunService[SocraticQARequest, SessionRunReposito
         return self.repository.start(self.session_type, request.question[:100], settings)
 
     def on_open(self, session, run: SocraticRun) -> None:
+        if run.request.session_id is None:
+            history = [item.model_dump() for item in run.request.history[-CONTEXT_MESSAGES:]]
+        else:
+            history = self.repository.recent_conversation(session, CONTEXT_MESSAGES)
+        run.qa.restore_history(history)
         self.repository.add_message(session, "user", run.request.question)
 
     def session_event(self, session, run: SocraticRun) -> dict:

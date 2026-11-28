@@ -11,6 +11,8 @@ from typing import AsyncGenerator, Dict, Any, List
 
 from services.ai_client import AIClient
 
+CONTEXT_MESSAGES = 4
+
 
 @dataclass
 class SocraticResponse:
@@ -75,7 +77,7 @@ class SocraticQAService:
     def _build_socratic_prompt(self, question: str) -> str:
         history_context = ""
         if self.conversation_history:
-            recent = self.conversation_history[-4:]
+            recent = self.conversation_history[-CONTEXT_MESSAGES:]
             history_context = "\n".join([
                 f"{'用户' if msg['role'] == 'user' else 'AI'}: {msg['content']}"
                 for msg in recent
@@ -253,7 +255,7 @@ class SocraticQAService:
         yield {"type": "thinking", "content": "正在分析问题..."}
 
         if self.mode == self.MODE_SOCRATIC:
-            prompt = self._build_socratic_prompt(question)
+            prompt = question
             system = "你是一位善于启发思考的苏格拉底式导师。请直接用自然语言引导用户思考，不要输出JSON。先提出引导性问题，再给一些提示。"
         elif self.mode == self.MODE_STRUCTURED:
             prompt = f"请回答以下问题，分点阐述核心要点，并给出例子。问题：{question}"
@@ -269,6 +271,7 @@ class SocraticQAService:
 
         messages = [
             {"role": "system", "content": system},
+            *self.conversation_history[-CONTEXT_MESSAGES:],
             {"role": "user", "content": prompt},
         ]
 
