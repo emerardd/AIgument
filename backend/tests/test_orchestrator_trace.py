@@ -38,3 +38,27 @@ def test_build_trace_includes_verdict_streaming():
     assert "argument" not in event_types
     assert len(trace["turns"]) == 2
     assert trace["turns"][0]["thought"] is not None
+
+
+def test_alternating_round_openers_receive_the_latest_opposing_argument(monkeypatch):
+    calls = []
+
+    async def stream_react(self, agent, context):
+        call = (context["round"], agent.position, context["opponent_last_argument"])
+        calls.append(call)
+        yield {"type": "argument_complete", "content": f"{call[0]}:{call[1]}"}
+
+    monkeypatch.setattr(DebateOrchestrator, "_stream_agent_react", stream_react)
+
+    async def run():
+        orchestrator = DebateOrchestrator(AIClient(provider="mock", model="mock"))
+        await orchestrator.setup_debate(topic="Test topic", total_rounds=3, provider="mock", model="mock")
+        async for _ in orchestrator.run_debate_streaming():
+            pass
+
+    asyncio.run(run())
+    assert calls == [
+        (1, "pro", ""), (1, "con", "1:pro"),
+        (2, "con", "1:pro"), (2, "pro", "2:con"),
+        (3, "pro", "2:con"), (3, "con", "3:pro"),
+    ]

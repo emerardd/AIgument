@@ -196,7 +196,9 @@ class JuryAgent(BaseAgent):
         ]
 
         try:
-            response = await self.ai_client.get_completion(messages, temperature=self.temperature)
+            response = await self.ai_client.get_completion(
+                messages, temperature=self.temperature, phase="debate.round_evaluation",
+            )
             result = self._parse_json_response(response, {
                 "pro_score": {"logic": 0, "evidence": 0, "rhetoric": 0, "rebuttal": 0},
                 "con_score": {"logic": 0, "evidence": 0, "rhetoric": 0, "rebuttal": 0},
@@ -273,7 +275,9 @@ class JuryAgent(BaseAgent):
         con_total = sum(score.total for score in self.con_scores)
 
         try:
-            response = await self.ai_client.get_completion(messages, temperature=self.temperature)
+            response = await self.ai_client.get_completion(
+                messages, temperature=self.temperature, phase="debate.verdict",
+            )
             result = self._parse_json_response(response, {})
             verdict = FinalVerdict(
                 winner=result.get("winner", "pro" if pro_total > con_total else ("con" if con_total > pro_total else "tie")),
