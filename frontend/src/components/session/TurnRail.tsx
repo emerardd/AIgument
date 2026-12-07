@@ -25,9 +25,12 @@ const FILL: Record<Voice, string> = {
  * Finished turns are solid, the live turn pulses, upcoming turns are outlines.
  * Clicking a segment scrolls to that turn. Shared by every session view.
  */
-export function TurnRail({ rounds, label }: { rounds: RailRound[]; label: string }) {
+export function TurnRail({ rounds, label, onJump }: { rounds: RailRound[]; label: string; onJump?: () => void }) {
     const jump = (target: string) => {
-        document.getElementById(target)?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+        const turn = document.getElementById(target)
+        if (!turn) return
+        onJump?.()
+        turn.scrollIntoView({ behavior: 'smooth', block: 'start' })
     }
 
     return (

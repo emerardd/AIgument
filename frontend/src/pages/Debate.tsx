@@ -44,7 +44,7 @@ export default function DebatePage() {
             }
         >
             {/* Both views stay mounted so switching tabs does not cancel a running session. */}
-            <div hidden={mode !== 'agent'}><AgentDebateView /></div>
+            <div hidden={mode !== 'agent'}><AgentDebateView visible={mode === 'agent'} /></div>
             <div hidden={mode !== 'dialectic'}><DialecticView /></div>
         </Page>
     )
