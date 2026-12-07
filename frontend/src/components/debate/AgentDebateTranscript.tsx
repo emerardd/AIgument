@@ -32,8 +32,8 @@ function useDebateRail(): RailRound[] {
     })
 }
 
-export function DebateRail() {
-    return <TurnRail rounds={useDebateRail()} label="辩论进度" />
+export function DebateRail({ onJump }: { onJump: () => void }) {
+    return <TurnRail rounds={useDebateRail()} label="辩论进度" onJump={onJump} />
 }
 
 /** Rounds of the debate: 正方 on the left, 反方 on the right, the jury across. */

@@ -5,7 +5,7 @@ import { useAgentDebateStore } from '@/stores/agentDebateStore'
 import type { AgentStreamEvent, DebateSettings } from '@/types'
 
 /** Connection and cancellation for one agent debate; the store holds the result. */
-export function useAgentDebateRun(onProgress?: () => void) {
+export function useAgentDebateRun() {
     const run = useStreamRun()
     const beginRun = useAgentDebateStore(state => state.beginRun)
     const applyEvent = useAgentDebateStore(state => state.applyEvent)
@@ -16,18 +16,14 @@ export function useAgentDebateRun(onProgress?: () => void) {
             pro: settings.pro_model ?? settings.model,
             con: settings.con_model ?? settings.model,
         })
-        onProgress?.()
         return run.start<AgentStreamEvent>(
             (onEvent, onError, signal) => debateAPI.streamAgentDebate(settings, onEvent, onError, signal),
             {
-                onEvent: (event) => {
-                    applyEvent(event)
-                    onProgress?.()
-                },
+                onEvent: applyEvent,
                 onFinish: (outcome, error) => endRun(outcome === 'failed' || outcome === 'truncated' ? error : null),
             },
         )
-    }, [run, beginRun, applyEvent, endRun, onProgress])
+    }, [run, beginRun, applyEvent, endRun])
 
     return { start, cancel: run.cancel }
 }
