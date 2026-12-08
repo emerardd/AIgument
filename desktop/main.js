@@ -4,6 +4,7 @@ const fs = require('node:fs')
 const os = require('node:os')
 const path = require('node:path')
 const http = require('node:http')
+const { waitForServer } = require('./backend-readiness')
 
 const HOST = '127.0.0.1'
 const PORT = Number(process.env.AIGUMENT_PORT || 5000)
@@ -39,39 +40,6 @@ function resolveBackendCommand() {
     command: fs.existsSync(venvPython) ? venvPython : 'python',
     args: [path.join(app.getAppPath(), 'backend', 'main.py')],
   }
-}
-
-function waitForServer(url, timeoutMs = 30000) {
-  const startedAt = Date.now()
-
-  return new Promise((resolve, reject) => {
-    const attempt = () => {
-      const request = http.get(url, (response) => {
-        response.resume()
-        if (response.statusCode && response.statusCode < 500) {
-          resolve()
-          return
-        }
-        retry()
-      })
-
-      request.on('error', retry)
-      request.setTimeout(2000, () => {
-        request.destroy()
-        retry()
-      })
-    }
-
-    const retry = () => {
-      if (Date.now() - startedAt >= timeoutMs) {
-        reject(new Error('Timed out waiting for the local AIgument service to start.'))
-        return
-      }
-      setTimeout(attempt, 500)
-    }
-
-    attempt()
-  })
 }
 
 function canReachUrl(url, timeoutMs = 3000) {

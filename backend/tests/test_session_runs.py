@@ -155,6 +155,24 @@ def test_socratic_session_can_be_resumed(client, db_session):
     assert db_session.query(Message).count() == 4
 
 
+def test_history_clears_completion_time_on_resume(client, db_session):
+    repository = SessionRunRepository(db_session)
+    session = repository.start("qa_socratic", "原问题", {})
+    repository.complete(session)
+    path = f"/api/history/{session.id}"
+    assert client.get(path).json()["completed_at"] is not None
+
+    repository.resume(session.id, "qa_socratic", {})
+    detail = client.get(path).json()
+    assert detail["status"] == "running"
+    assert detail["completed_at"] is None
+
+    repository.terminate(session, "failed", "model failed")
+    detail = client.get(path).json()
+    assert detail["status"] == "failed"
+    assert detail["completed_at"] is None
+
+
 @pytest.mark.parametrize("mode", ["socratic", "structured", "hybrid"])
 def test_socratic_post_resumes_from_recent_database_messages(client, db_session, monkeypatch, mode):
     captured = []
