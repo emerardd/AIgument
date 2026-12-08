@@ -64,6 +64,7 @@ class SessionRunRepository:
             Session.settings: {**(session.settings or {}), **settings},
             Session.status: "running",
             Session.error: None,
+            Session.completed_at: None,
         })
         if not updated:
             raise SessionAlreadyRunningError("此会话正在生成回答，请等待完成后再追问。")
