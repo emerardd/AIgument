@@ -2,6 +2,8 @@
 
 from datetime import datetime
 
+from sqlalchemy import event
+
 from models.debate_record import DebateRecord
 from models.session import Session
 from repositories.session_run import INTERRUPTED_ERROR, recover_interrupted_runs
@@ -79,3 +81,37 @@ def test_stats_empty_database(client):
     assert stats["total_debates"] == 0
     assert stats["leaderboard"] == []
     assert stats["avg_score_pro"] is None
+
+
+def test_stats_reads_only_summary_columns(client, db_session):
+    # A missing winner counts as a tie on the leaderboard, not in the explicit tie tally.
+    db_session.add(Session(session_type="debate", topic="t", status="completed"))
+    db_session.flush()
+    db_session.add(record(None, pro=(None, "solo"), con=(None, None), scores=(12.5, 0)))
+    db_session.commit()
+
+    projections = []
+
+    def capture_projection(conn, cursor, statement, parameters, context, executemany):
+        if cursor.description and "from debate_records" in " ".join(statement.lower().split()):
+            projections.append({col[0].removeprefix("debate_records_") for col in cursor.description})
+
+    engine = db_session.get_bind()
+    event.listen(engine, "after_cursor_execute", capture_projection)
+    try:
+        response = client.get("/api/analysis/stats")
+    finally:
+        event.remove(engine, "after_cursor_execute", capture_projection)
+
+    assert response.status_code == 200
+    assert response.json() == {
+        "total_debates": 1, "pro_wins": 0, "con_wins": 0, "ties": 0,
+        "mixed_model_debates": 1, "avg_score_pro": 12.5, "avg_score_con": 0.0,
+        "model_usage": {"solo": 1}, "sessions_by_status": {"completed": 1},
+        "leaderboard": [{"model": "solo", "debates": 1, "wins": 0, "losses": 0,
+                         "ties": 1, "win_rate": 0.0, "avg_score": 12.5}],
+    }
+    assert projections == [{
+        "winner", "is_mixed", "pro_provider", "pro_model", "con_provider", "con_model",
+        "total_score_pro", "total_score_con",
+    }]
