@@ -5,7 +5,7 @@
 """
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session as DBSession
-from sqlalchemy import func
+from sqlalchemy import Row, func
 
 from database import get_db
 from models.session import Session
@@ -54,7 +54,7 @@ def _model_label(provider: str | None, model: str | None) -> str | None:
     return f"{provider}/{model}" if provider else model
 
 
-def _leaderboard(records: list[DebateRecord]) -> list[dict]:
+def _leaderboard(records: list[Row]) -> list[dict]:
     """Per-model results from mixed-model debates (same-model debates say nothing about a model)."""
     rows: dict[str, dict] = {}
     for record in records:
@@ -90,7 +90,17 @@ def _leaderboard(records: list[DebateRecord]) -> list[dict]:
 @router.get("/stats")
 async def get_debate_stats(db: DBSession = Depends(get_db)):
     """辩论统计：胜负分布、混合模型排行与会话状态"""
-    records = db.query(DebateRecord).all()
+    # Summary rows never need the full debate trace, graph or other JSON payloads.
+    records = db.query(
+        DebateRecord.winner,
+        DebateRecord.is_mixed,
+        DebateRecord.pro_provider,
+        DebateRecord.pro_model,
+        DebateRecord.con_provider,
+        DebateRecord.con_model,
+        DebateRecord.total_score_pro,
+        DebateRecord.total_score_con,
+    ).all()
     winners = [record.winner for record in records]
     model_usage: dict[str, int] = {}
     for record in records:
