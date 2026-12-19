@@ -1,9 +1,9 @@
 export type Provider = 'deepseek' | 'openai' | 'gemini' | 'claude' | 'mock'
 
 export const modelPresets: Record<Provider, string[]> = {
-    deepseek: ['deepseek-v4-flash', 'deepseek-v4-pro'],
-    openai: ['gpt-5.5'],
-    gemini: ['gemini-3.1-pro', 'gemini-3-flash', 'gemini-3.1-flash-lite'],
-    claude: ['claude-opus-4.7'],
+    deepseek: ['deepseek-flash', 'deepseek-v4-pro'],
+    openai: ['gpt-6-luna'],
+    gemini: ['gemini-4-neon', 'gemini-helium', 'gemini-3.5-flash-lite'],
+    claude: ['claude-opus-5-5'],
     mock: ['mock'],
 }

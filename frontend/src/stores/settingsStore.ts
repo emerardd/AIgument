@@ -53,6 +53,22 @@ export const useSettingsStore = create<SettingsState>()(
         }),
         {
             name: 'aigument-settings', // localStorage key
+            version: 1,
+            migrate: (saved) => {
+                const state = saved as SettingsState
+                const replacements: Partial<Record<Provider, Record<string, string>>> = {
+                    deepseek: { 'deepseek-chat': 'deepseek-flash', 'deepseek-v4-flash': 'deepseek-flash' },
+                    openai: { 'gpt-5.5': 'gpt-6-luna' },
+                    gemini: {
+                        'gemini-3.1-pro': 'gemini-4-neon',
+                        'gemini-3-flash': 'gemini-helium',
+                        'gemini-3.1-flash-lite': 'gemini-3.5-flash-lite',
+                    },
+                    claude: { 'claude-opus-4.7': 'claude-opus-5-5' },
+                }
+                const model = replacements[state.defaultProvider]?.[state.defaultModel]
+                return typeof model === 'string' ? { ...state, defaultModel: model } : state
+            },
             // 在 rehydrate 完成后自动同步主题
             onRehydrateStorage: () => (state) => {
                 if (state) {

@@ -11,7 +11,7 @@ from runtime import get_database_path, get_env_file_candidates
 
 
 DEFAULT_PROVIDER = "deepseek"
-DEFAULT_MODEL = "deepseek-v4-flash"
+DEFAULT_MODEL = "deepseek-flash"
 
 
 for env_file in get_env_file_candidates():

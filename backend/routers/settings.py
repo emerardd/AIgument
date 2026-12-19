@@ -33,25 +33,25 @@ PROVIDER_REGISTRY = {
     "deepseek": {
         "label": "DeepSeek",
         "description": "高性价比，中文能力强",
-        "models": ["deepseek-v4-flash", "deepseek-v4-pro"],
+        "models": ["deepseek-flash", "deepseek-v4-pro"],
         "api_key_env": "DEEPSEEK_API_KEY",
     },
     "openai": {
         "label": "OpenAI",
         "description": "GPT 系列模型",
-        "models": ["gpt-5.5"],
+        "models": ["gpt-6-luna"],
         "api_key_env": "OPENAI_API_KEY",
     },
     "gemini": {
         "label": "Google Gemini",
         "description": "Google AI 模型",
-        "models": ["gemini-3.1-pro", "gemini-3-flash", "gemini-3.1-flash-lite"],
+        "models": ["gemini-4-neon", "gemini-helium", "gemini-3.5-flash-lite"],
         "api_key_env": "GEMINI_API_KEY",
     },
     "claude": {
         "label": "Anthropic Claude",
         "description": "安全可靠的 AI 助手",
-        "models": ["claude-opus-4.7"],
+        "models": ["claude-opus-5-5"],
         "api_key_env": "CLAUDE_API_KEY",
     },
     "mock": {
@@ -160,7 +160,7 @@ async def test_provider(request: ProviderTestRequest):
         response = await client.get_completion(
             [{"role": "user", "content": "请用不超过12个字回复：连接测试成功"}],
             temperature=0,
-            max_tokens=32,
+            max_tokens=1024 if request.provider in {"gemini", "claude"} else 32,
         )
         latency_ms = int((time.perf_counter() - started_at) * 1000)
         message = response.strip() or "连接测试成功"

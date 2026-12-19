@@ -49,8 +49,10 @@ class GeminiProvider(BaseProvider):
     def _build_config(self, temperature, max_tokens, system_instruction):
         from google.genai import types as genai_types
 
+        modern = self.model in {"gemini-4-neon", "gemini-helium"}
         return genai_types.GenerateContentConfig(
-            temperature=temperature,
+            temperature=None if modern else temperature,
+            thinking_config=genai_types.ThinkingConfig(thinking_level="LOW") if modern else None,
             max_output_tokens=max_tokens,
             system_instruction=system_instruction or None,
         )

@@ -32,26 +32,34 @@ class ClaudeProvider(BaseProvider):
                 })
         return system_prompt, claude_messages
 
+    def _options(self, temperature):
+        if self.model == "claude-opus-5-5":
+            return {"output_config": {"effort": "low"}}
+        return {"temperature": temperature}
+
     async def get_completion(self, messages, temperature=0.7, max_tokens=2000, **kwargs) -> str:
         system_prompt, claude_messages = self._convert_messages(messages)
         response = await self.client.messages.create(
             model=self.model,
             max_tokens=max_tokens,
-            temperature=temperature,
+            **self._options(temperature),
             system=system_prompt,
             messages=claude_messages,
         )
         if not response.content:
             raise ValueError("Claude API returned empty content")
         self._report_usage(kwargs, response.usage.input_tokens, response.usage.output_tokens)
-        return response.content[0].text
+        text = "".join(block.text for block in response.content if block.type == "text")
+        if not text:
+            raise ValueError("Claude API returned no text")
+        return text
 
     async def chat_stream(self, messages, temperature=0.7, max_tokens=2000, **kwargs) -> AsyncGenerator[str, None]:
         system_prompt, claude_messages = self._convert_messages(messages)
         async with self.client.messages.stream(
             model=self.model,
             max_tokens=max_tokens,
-            temperature=temperature,
+            **self._options(temperature),
             system=system_prompt,
             messages=claude_messages,
         ) as stream:

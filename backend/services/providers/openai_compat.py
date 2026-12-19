@@ -57,7 +57,13 @@ class OpenAICompatProvider(BaseProvider):
             "max_tokens": max_tokens,
             "stream": stream,
         }
-        if self.seed is not None:
+        if self.model == "gpt-6-luna":
+            payload.pop("temperature")
+            payload["max_completion_tokens"] = payload.pop("max_tokens")
+            payload["reasoning_effort"] = "none"
+        elif self.model in {"deepseek-flash", "deepseek-v4-pro"}:
+            payload["extra_body"] = {"thinking": {"type": "disabled"}}
+        elif self.seed is not None:
             payload["seed"] = self.seed
         return payload
 
